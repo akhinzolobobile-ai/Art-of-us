@@ -5,6 +5,12 @@ import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js
 import { SUPABASE_URL, SUPABASE_ANON_KEY, isConfigured } from './config.js';
 import { monthlyChapters, compareDates } from './dates.js';
 
+// Read this before Supabase tidies the address: an invitation or reset email link
+// arrives as "#access_token=…&type=invite" (or type=recovery).
+export const arrivedVia = /[#&]type=(invite|recovery)\b/.exec(location.hash)?.[1] || null;
+export const arrivedWithToken = /access_token=|error_description=/.test(location.hash);
+export const linkError = /error_description=([^&]+)/.exec(location.hash)?.[1];
+
 export const supabase = isConfigured() ? createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
   auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true },
 }) : null;
@@ -56,6 +62,8 @@ export async function changeMyPassword(email, current, next) {
 
 export async function setNewPassword(next) {
   if (!next || next.length < 8) throw new DataError('Password must be at least 8 characters.');
+  const { data } = await supabase.auth.getSession();
+  if (!data.session) throw new DataError('This email link has expired or was already used. Ask for a new one.', 401);
   check(await supabase.auth.updateUser({ password: next }));
 }
 

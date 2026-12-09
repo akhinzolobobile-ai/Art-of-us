@@ -1,6 +1,6 @@
 import { el, icon, toast, field } from './ui.js';
 import { isConfigured } from './config.js';
-import { supabase, currentUser, signIn, signOut as doSignOut, setNewPassword } from './data.js';
+import { supabase, currentUser, signIn, signOut as doSignOut, setNewPassword, arrivedVia, arrivedWithToken, linkError } from './data.js';
 import { renderJourney, openChapter, closeChapter } from './journey.js';
 import { renderMemories, renderMemory } from './memories.js';
 import { renderAdmin } from './admin.js';
@@ -8,8 +8,10 @@ import { renderAdmin } from './admin.js';
 export const state = {
   user: null,
   preview: sessionStorage.getItem('aou-preview') === '1',
-  recovering: false,
+  recovering: !!arrivedVia && !linkError, // came from an invitation or password-reset email
+  inviting: arrivedVia === 'invite',
 };
+let pendingLink = arrivedWithToken;
 
 /** True when the page should look exactly as she sees it. */
 export const asPartner = () => state.user?.role === 'partner' || (state.user?.role === 'admin' && state.preview);
@@ -63,6 +65,13 @@ async function signOut() {
 
 export async function route() {
   if (!isConfigured()) { drawChrome(''); return renderNotConfigured(); }
+  if (pendingLink) {
+    // Let Supabase finish reading the email link, then tidy the address bar.
+    pendingLink = false;
+    await supabase.auth.getSession();
+    history.replaceState(null, '', location.pathname + location.search + '#/journey');
+    if (linkError) toast('This email link has expired or was already used. Ask for a new one.', true);
+  }
   const path = location.hash.replace(/^#/, '') || '/journey';
   if (state.recovering) { drawChrome(''); return renderNewPassword(); }
   if (!state.user) state.user = await currentUser();
@@ -137,19 +146,22 @@ function renderLogin() {
 function renderNewPassword() {
   const pw = el('input', { type: 'password', autocomplete: 'new-password', required: true, minlength: 8 });
   const err = el('p', { class: 'error' });
-  authShell('A new password', 'Choose a new password to come back in.', el('form', {
+  authShell(state.inviting ? 'Welcome' : 'A new password',
+    state.inviting ? 'Choose your password, and come in.' : 'Choose a new password to come back in.', el('form', {
     onsubmit: async (e) => {
       e.preventDefault();
       try {
         await setNewPassword(pw.value);
         state.recovering = false;
         state.user = null;
-        toast('Your new password is saved.');
+        toast(state.inviting ? 'Welcome. Your password is saved.' : 'Your new password is saved.');
+        state.inviting = false;
         location.hash = '#/journey';
         route();
       } catch (ex) { err.textContent = ex.message; }
     },
-  }, field('New password (8+ characters)', pw), err, el('button', { class: 'btn', type: 'submit', text: 'Save password' })));
+  }, field(state.inviting ? 'Your password (8+ characters)' : 'New password (8+ characters)', pw), err,
+  el('button', { class: 'btn', type: 'submit', text: state.inviting ? 'Save and come in' : 'Save password' })));
   pw.focus();
 }
 
