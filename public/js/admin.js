@@ -2,6 +2,7 @@ import { el, icon, toast, field, dateRange, niceDateTime, toLocalInput, fromLoca
 import { monthsCompleted } from './dates.js';
 import * as data from './data.js';
 import { invalidateJourney, startPreview } from './main.js';
+import { showInvitation, INVITE_KEY } from './welcome.js';
 
 export async function renderAdmin(root, parts) {
   invalidateJourney();
@@ -397,7 +398,7 @@ async function memoryEditor(body, idParam) {
 // Settings & accounts
 // ---------------------------------------------------------------------------
 async function settingsTab(body) {
-  const [start, people] = await Promise.all([data.getStartDate(), data.listProfiles()]);
+  const [start, people, invite] = await Promise.all([data.getStartDate(), data.listProfiles(), data.getSetting(INVITE_KEY)]);
   const me = people.find((u) => u.role === 'admin');
   const partner = people.find((u) => u.role === 'partner');
 
@@ -444,5 +445,17 @@ async function settingsTab(body) {
   } }, el('h2', { text: 'My account' }), me ? nameForm(me, 'My name') : null,
   field('Current password', cur), field('New password (8+ characters)', nxt), el('button', { class: 'btn ghost', type: 'submit', text: 'Change my password' }));
 
-  body.replaceChildren(el('div', { class: 'split' }, el('div', {}, dateForm, mine), herBox));
+  const inviteText = el('textarea', { class: 'letter-input', placeholder: 'Write the letter she opens the first time she signs in…' });
+  inviteText.value = invite || '';
+  const inviteForm = el('form', { class: 'panel', onsubmit: async (e) => {
+    e.preventDefault();
+    await quiet(run(() => data.setSetting(INVITE_KEY, inviteText.value), 'Her invitation is saved.'));
+  } }, el('h2', { text: 'Her invitation' }),
+  el('p', { class: 'muted', text: 'She sees this as an animated envelope the first time she signs in.' }),
+  inviteText,
+  el('div', { class: 'row' },
+    el('button', { class: 'btn', type: 'submit', text: 'Save' }),
+    el('button', { class: 'btn ghost', type: 'button', text: 'Preview', onclick: () => showInvitation({ name: partner?.display_name || '', text: inviteText.value }) })));
+
+  body.replaceChildren(el('div', { class: 'split' }, el('div', {}, dateForm, mine), el('div', {}, inviteForm, herBox)));
 }

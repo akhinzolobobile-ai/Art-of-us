@@ -4,6 +4,7 @@ import { supabase, currentUser, signIn, signOut as doSignOut, setNewPassword, ch
 import { renderJourney, openChapter, closeChapter } from './journey.js';
 import { renderMemories, renderMemory } from './memories.js';
 import { renderAdmin } from './admin.js';
+import { showInvitation, hasSeenInvitation } from './welcome.js';
 
 export const state = {
   user: null,
@@ -78,6 +79,9 @@ export async function route() {
   if (!state.user) { drawChrome(path); currentView = 'login'; return renderLogin(); }
   if (state.user.role === 'pending') { drawChrome(path); return renderPending(); }
   if (state.user.role !== 'admin') state.preview = false;
+  if (state.user.role === 'partner' && !hasSeenInvitation(state.user.id) && !document.querySelector('.invite')) {
+    showInvitation({ userId: state.user.id, name: state.user.display_name });
+  }
   drawChrome(path);
   const parts = path.split('/').filter(Boolean);
 

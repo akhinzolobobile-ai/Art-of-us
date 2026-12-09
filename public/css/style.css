@@ -398,6 +398,38 @@ input:focus, select:focus, textarea:focus { border-color: var(--bright); outline
 .split { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
 @media (max-width: 860px) { .split { grid-template-columns: 1fr; } }
 
+/* --- her invitation ----------------------------------------------------------- */
+.invite {
+  position: fixed; inset: 0; z-index: 90; overflow-y: auto; overscroll-behavior: contain;
+  background: radial-gradient(circle at 50% 30%, #FFE4EC 0%, #FFC0D9 45%, #C9185A 130%);
+  animation: fade .6s ease both;
+}
+.invite.leaving { opacity: 0; transition: opacity .5s ease; }
+.invite-inner { position: relative; z-index: 1; min-height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 40px 16px 60px; }
+.invite-heading { text-align: center; color: var(--dark); animation: invite-rise 1s ease .2s both; }
+.invite-heading h1 { margin: 0 0 18px; font-size: clamp(2rem, 6vw, 3.2rem); }
+.invite-small { margin: 0; font-family: var(--soft); font-style: italic; font-size: 1.3rem; color: #801F46; }
+.invite-stage { display: grid; place-items: center; width: 100%; }
+.invite-stage .parchment { width: 100%; }
+.invite-envelope { animation: invite-drop 1.2s cubic-bezier(.2, .9, .3, 1.2) .5s both, invite-float 3.5s ease-in-out 1.8s infinite; }
+.invite-envelope.open { animation: none; }
+.invite-envelope .seal { animation: beat 1.6s ease-in-out 2s infinite; }
+.invite .envelope-hint { color: #801F46; animation: fade 1s ease 1.6s both; }
+.invite-begin { margin-top: 22px; animation: fade .8s ease .9s both; }
+.invite-hearts { position: fixed; inset: 0; pointer-events: none; overflow: hidden; }
+.invite-hearts svg {
+  position: absolute; bottom: -60px; left: var(--x); width: 34px; height: 32px; fill: #FF3F8E; opacity: .55;
+  transform: scale(var(--s)); animation: invite-hearts 9s linear var(--d) infinite;
+}
+@keyframes invite-drop { from { opacity: 0; transform: translateY(-120px) rotate(-8deg) scale(.8); } }
+@keyframes invite-float { 50% { transform: translateY(-10px) rotate(1deg); } }
+@keyframes invite-rise { from { opacity: 0; transform: translateY(20px); } }
+@keyframes invite-hearts {
+  from { transform: translateY(0) scale(var(--s)) rotate(0); opacity: 0; }
+  10% { opacity: .55; }
+  to { transform: translateY(-115vh) scale(var(--s)) rotate(25deg); opacity: 0; }
+}
+
 /* --- small phones ------------------------------------------------------------ */
 @media (max-width: 420px) { .tiles { gap: 6px; flex-wrap: nowrap; } .tile { min-width: 0; flex: 1; padding: 10px 4px 6px; } .tile b { font-size: 1.6rem; } .tile small { font-size: .62rem; letter-spacing: .04em; } }
 

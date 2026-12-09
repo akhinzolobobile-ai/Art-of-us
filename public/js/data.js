@@ -90,6 +90,15 @@ export async function getStartDate() {
   return row?.value || null;
 }
 
+export async function getSetting(key) {
+  const row = check(await supabase.from('settings').select('value').eq('key', key).maybeSingle());
+  return row?.value ?? null;
+}
+
+export async function setSetting(key, value) {
+  check(await supabase.from('settings').upsert({ key, value }));
+}
+
 export async function setStartDate(date) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date || '')) throw new DataError('Choose a date.');
   check(await supabase.from('settings').upsert({ key: 'relationship_start', value: date }));
