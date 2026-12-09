@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "art-of-us-test-preview",
+      "runtimeExecutable": "node",
+      "runtimeArgs": ["server.js", "--data=.preview-data", "--port=4322"],
+      "port": 4322
+    }
+  ]
+}

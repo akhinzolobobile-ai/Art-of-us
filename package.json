@@ -1,0 +1,19 @@
+{
+  "name": "the-art-of-us",
+  "version": "0.1.0",
+  "private": true,
+  "description": "The Art of Us: a private website for two, with Our Love Journey timeline.",
+  "type": "module",
+  "main": "server.js",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test tests/"
+  },
+  "dependencies": {
+    "express": "^5.3.0",
+    "multer": "^2.5.0"
+  }
+}
