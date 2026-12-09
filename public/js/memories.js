@@ -1,10 +1,11 @@
-import { el, icon, api, toast, niceDateTime, STATUS_LABEL } from './ui.js';
+import { el, icon, toast, niceDateTime, STATUS_LABEL } from './ui.js';
 import { memoryCard } from './journey.js';
-import { state, pv } from './main.js';
+import { state, asPartner, isAdminView } from './main.js';
+import * as data from './data.js';
 
 export async function renderMemories(root) {
-  const list = await api('GET', `/api/memories${pv()}`);
-  const isAdmin = state.user.role === 'admin' && !state.preview;
+  const list = await data.listMemories(asPartner());
+  const isAdmin = isAdminView();
   const page = el('div', {},
     el('header', { class: 'journey-title' },
       el('h1', { text: 'Our Little Memories' }),
@@ -31,7 +32,7 @@ export async function renderMemories(root) {
 }
 
 export async function renderMemory(root, id) {
-  const x = await api('GET', `/api/memories/${id}${pv()}`);
+  const x = await data.getMemory(id, asPartner());
   const page = el('div', { style: 'max-width:760px;margin:0 auto' },
     el('p', {}, el('a', { href: '#/memories', text: '← All our memories' })),
     memoryCard(x));
@@ -41,7 +42,7 @@ export async function renderMemory(root, id) {
     page.append(el('form', { class: 'panel', onsubmit: async (e) => {
       e.preventDefault();
       try {
-        await api('PUT', `/api/memories/${id}/reply`, { text: ta.value });
+        await data.setHerReply(id, ta.value);
         toast('Your reply is saved.');
         renderMemory(root, id);
       } catch (ex) { toast(ex.message, true); }

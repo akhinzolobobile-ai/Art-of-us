@@ -1,6 +1,7 @@
-import { el, icon, api, toast, heartBadge, dateRange, niceDate, niceDateTime, reducedMotion, STATUS_LABEL, todayISO, ask } from './ui.js';
-import { durationBetween } from '/js/dates.js';
-import { state, pv, asPartner } from './main.js';
+import { el, icon, toast, heartBadge, dateRange, niceDate, niceDateTime, reducedMotion, STATUS_LABEL, todayISO, ask } from './ui.js';
+import { durationBetween } from './dates.js';
+import { state, asPartner, isAdminView } from './main.js';
+import * as data from './data.js';
 
 const STAMP_QUOTE = 'In every lifetime, I would still find my way to you.';
 let timers = [];
@@ -11,7 +12,7 @@ const clearTimers = () => { timers.forEach(clearInterval); timers = []; };
 // ---------------------------------------------------------------------------
 export async function renderJourney(root) {
   clearTimers();
-  const data = await api('GET', `/api/journey${pv()}`);
+  const j = await data.journey(asPartner());
   const page = el('div', { class: 'timeline-page' });
 
   page.append(el('header', { class: 'journey-title' },
@@ -20,16 +21,16 @@ export async function renderJourney(root) {
     el('p', { text: 'Every heart is a chapter of us.' }),
   ));
 
-  page.append(el('div', { class: 'counters' }, timeTogether(data), countdown(data)));
+  page.append(el('div', { class: 'counters' }, timeTogether(j), countdown(j)));
 
-  if (data.milestones.length) {
+  if (j.milestones.length) {
     const list = el('ol', { class: 'timeline', 'aria-label': 'Our chapters' });
-    for (const m of data.milestones) list.append(el('li', { class: 'reveal' }, card(m)));
+    for (const m of j.milestones) list.append(el('li', { class: 'reveal' }, card(m)));
     page.append(list);
   } else {
     page.append(el('div', { class: 'panel empty' },
       el('h2', { text: 'Our first chapter is waiting' }),
-      state.user.role === 'admin' && !state.preview
+      isAdminView()
         ? [el('p', { class: 'muted', text: 'Add chapters or create the monthly ones from your start date.' }),
           el('a', { class: 'btn', href: '#/admin', text: 'Open admin' })]
         : el('p', { class: 'muted', text: 'Chapters will appear here as they are written.' }),
@@ -47,7 +48,7 @@ function timeTogether(data) {
   const start = data.relationship_start;
   if (!start) {
     box.append(el('p', { class: 'sub', text: 'Our official date has not been set yet.' }));
-    if (state.user.role === 'admin' && !state.preview) box.append(el('a', { class: 'btn small ghost', href: '#/admin/settings', text: 'Set our date' }));
+    if (isAdminView()) box.append(el('a', { class: 'btn small ghost', href: '#/admin/settings', text: 'Set our date' }));
     return box;
   }
   box.append(el('p', { class: 'sub', text: `Since ${niceDate(start)}` }));
@@ -71,7 +72,7 @@ function countdown(data) {
   const next = data.next_activity;
   if (!next) {
     box.append(el('p', { class: 'when', text: 'No date is confirmed yet.' }));
-    if (state.user.role === 'admin' && !state.preview) box.append(el('p', {}, el('a', { class: 'btn small ghost', href: '#/admin/memories', text: 'Confirm a date' })));
+    if (isAdminView()) box.append(el('p', {}, el('a', { class: 'btn small ghost', href: '#/admin/memories', text: 'Confirm a date' })));
     return box;
   }
   const offset = data.server_time - Date.now(); // keep in step with the server clock
@@ -160,7 +161,7 @@ export function closeChapter() {
 }
 
 export async function openChapter(id) {
-  const c = await api('GET', `/api/milestones/${id}${pv()}`);
+  const c = await data.chapter(id, asPartner());
   const fresh = !overlay;
   if (fresh) {
     lastFocus = document.activeElement;
@@ -300,11 +301,11 @@ function reflectionsSection(c) {
   if (c.reflections.length) {
     sec.append(el('div', { class: 'notes' }, c.reflections.map((r) => el('div', { class: 'note' },
       r.text,
-      el('span', { class: 'by' }, `${r.author} · ${new Date(r.created_at.replace(' ', 'T') + 'Z').toLocaleDateString()}`,
-        (r.user_id === state.user.id || (state.user.role === 'admin' && !state.preview))
+      el('span', { class: 'by' }, `${r.author} · ${new Date(r.created_at).toLocaleDateString()}`,
+        (r.user_id === state.user.id || (isAdminView()))
           ? [' · ', el('button', { type: 'button', class: 'link', text: 'Remove', onclick: async () => {
             if (!ask('Remove this reflection?')) return;
-            await api('DELETE', `/api/reflections/${r.id}`);
+            await data.deleteReflection(r.id).catch((ex) => toast(ex.message, true));
             openChapter(c.id);
           } })] : null),
     ))));
@@ -320,7 +321,7 @@ function reflectionsSection(c) {
     e.preventDefault();
     if (!ta.value.trim()) return;
     try {
-      await api('POST', `/api/milestones/${c.id}/reflections`, { text: ta.value });
+      await data.addReflection(c.id, ta.value);
       toast('Your reflection was added.');
       openChapter(c.id);
     } catch (ex) { toast(ex.message, true); }

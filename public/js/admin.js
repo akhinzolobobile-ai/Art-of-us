@@ -1,5 +1,6 @@
-import { el, icon, api, toast, field, dateRange, niceDateTime, toLocalInput, fromLocalInput, todayISO, STATUS_LABEL, ask } from './ui.js';
-import { monthsCompleted } from '/js/dates.js';
+import { el, icon, toast, field, dateRange, niceDateTime, toLocalInput, fromLocalInput, todayISO, STATUS_LABEL, ask } from './ui.js';
+import { monthsCompleted } from './dates.js';
+import * as data from './data.js';
 import { invalidateJourney, startPreview } from './main.js';
 
 export async function renderAdmin(root, parts) {
@@ -40,8 +41,8 @@ const quiet = (p) => p.catch(() => {});
 // Chapters
 // ---------------------------------------------------------------------------
 async function chaptersTab(body) {
-  const [journey, settings] = await Promise.all([api('GET', '/api/journey'), api('GET', '/api/settings')]);
-  const start = settings.relationship_start;
+  const journey = await data.journey(false);
+  const start = journey.relationship_start;
   const list = journey.milestones;
 
   // Monthly generator
@@ -55,7 +56,7 @@ async function chaptersTab(body) {
       el('p', { class: 'muted', text: `Counted from ${dateRange(start)}. Each month runs from one monthly date to the next; short months and leap years are handled. Existing monthly chapters are never duplicated. New ones start hidden from her.` }),
       el('form', { class: 'row', onsubmit: async (e) => {
         e.preventDefault();
-        await quiet(run(() => api('POST', '/api/admin/milestones/generate', { through_month: Number(through.value) }),
+        await quiet(run(() => data.generateMonthly(Number(through.value), todayISO()),
           (r) => `Created ${r.created} chapter${r.created === 1 ? '' : 's'}${r.skipped ? `, ${r.skipped} already existed` : ''}.`));
         rerender();
       } }, el('label', { class: 'check' }, 'Create months 1 to ', through), el('button', { class: 'btn', type: 'submit', text: 'Create monthly chapters' })),
@@ -67,7 +68,7 @@ async function chaptersTab(body) {
     el('div', { class: 'row', style: 'margin-bottom:12px' },
       el('h2', { text: 'All chapters', style: 'margin:0' }), el('span', { class: 'spacer' }),
       list.length > 1 ? el('button', { type: 'button', class: 'btn small ghost', text: 'Sort by date', onclick: async () => {
-        await quiet(run(() => api('POST', '/api/admin/milestones/sort-by-date'), 'Sorted by date.'));
+        await quiet(run(() => data.sortByDate(), 'Sorted by date.'));
         rerender();
       } }) : null,
       el('a', { class: 'btn small', href: '#/admin/chapter/new', text: 'New chapter' })));
@@ -76,7 +77,7 @@ async function chaptersTab(body) {
   const move = async (i, dir) => {
     const next = [...ids];
     [next[i], next[i + dir]] = [next[i + dir], next[i]];
-    await quiet(run(() => api('PUT', '/api/admin/milestones-order', { ids: next })));
+    await quiet(run(() => data.reorder(next)));
     rerender();
   };
   listBox.append(el('ol', { class: 'mlist' }, list.map((m, i) => el('li', { class: 'mrow' },
@@ -90,13 +91,13 @@ async function chaptersTab(body) {
       el('button', { type: 'button', class: 'icon-btn', 'aria-label': `Move ${m.title} up`, text: '↑', disabled: i === 0, onclick: () => move(i, -1) }),
       el('button', { type: 'button', class: 'icon-btn', 'aria-label': `Move ${m.title} down`, text: '↓', disabled: i === list.length - 1, onclick: () => move(i, 1) }),
       el('button', { type: 'button', class: 'btn small ghost', text: m.published ? 'Hide' : 'Publish', onclick: async () => {
-        await quiet(run(() => api('PUT', `/api/admin/milestones/${m.id}`, { published: !m.published }), m.published ? 'Hidden from her.' : 'Published for her.'));
+        await quiet(run(() => data.setPublished(m.id, !m.published), m.published ? 'Hidden from her.' : 'Published for her.'));
         rerender();
       } }),
       el('a', { class: 'btn small ghost', href: `#/admin/chapter/${m.id}`, text: 'Edit' }),
       el('button', { type: 'button', class: 'btn small danger', text: 'Delete', onclick: async () => {
         if (!ask(`Delete “${m.title}”? Its letter, moments and reflections are removed. Photos stay in the media library.`)) return;
-        await quiet(run(() => api('DELETE', `/api/admin/milestones/${m.id}`), 'Chapter deleted.'));
+        await quiet(run(() => data.deleteMilestone(m.id), 'Chapter deleted.'));
         rerender();
       } }),
     ),
@@ -107,7 +108,7 @@ async function chaptersTab(body) {
 async function chapterEditor(body, idParam) {
   const isNew = idParam === 'new';
   const m = isNew ? { title: '', start_date: '', end_date: '', status: 'upcoming', published: 0, summary: '', letter: '' }
-    : await api('GET', `/api/admin/milestones/${Number(idParam)}`);
+    : await data.getMilestone(Number(idParam));
 
   const title = el('input', { type: 'text', value: m.title, required: true, maxlength: 120, placeholder: 'e.g. Our First Date' });
   const startD = el('input', { type: 'date', value: m.start_date, required: true });
@@ -124,10 +125,10 @@ async function chapterEditor(body, idParam) {
     const payload = { title: title.value, start_date: startD.value, end_date: endD.value || null, status: status.value,
       published: published.checked, summary: summary.value, letter: letter.value };
     if (isNew) {
-      const r = await quiet(run(() => api('POST', '/api/admin/milestones', payload), 'Chapter created.'));
-      if (r) location.hash = `#/admin/chapter/${r.id}`;
+      const newId = await quiet(run(() => data.saveMilestone(null, payload), 'Chapter created.'));
+      if (newId) location.hash = `#/admin/chapter/${newId}`;
     } else {
-      await quiet(run(() => api('PUT', `/api/admin/milestones/${m.id}`, payload), 'Saved.'));
+      await quiet(run(() => data.saveMilestone(m.id, payload), 'Saved.'));
     }
   } },
   el('div', { class: 'row', style: 'margin-bottom:10px' },
@@ -142,21 +143,20 @@ async function chapterEditor(body, idParam) {
   el('div', { class: 'row' }, el('button', { class: 'btn', type: 'submit', text: isNew ? 'Create chapter' : 'Save chapter' }),
     !isNew ? el('button', { type: 'button', class: 'btn danger', text: 'Delete chapter', onclick: async () => {
       if (!ask(`Delete “${m.title}”? Photos stay in the media library.`)) return;
-      await quiet(run(() => api('DELETE', `/api/admin/milestones/${m.id}`), 'Chapter deleted.'));
+      await quiet(run(() => data.deleteMilestone(m.id), 'Chapter deleted.'));
       location.hash = '#/admin';
     } }) : null),
   );
   body.replaceChildren(form);
   if (isNew) return;
 
-  const chapter = await api('GET', `/api/milestones/${m.id}`);
-  const [library, memories] = await Promise.all([api('GET', '/api/admin/media'), api('GET', '/api/memories')]);
+  const [chapter, library, memories] = await Promise.all([data.chapter(m.id, false), data.listMedia(), data.listMemories(false)]);
   const refresh = () => chapterEditor(body, idParam);
 
   // media
   const caption = el('input', { type: 'text', maxlength: 300, placeholder: 'Caption (optional)' });
   const attach = async (mediaId) => {
-    await quiet(run(() => api('POST', `/api/admin/milestones/${m.id}/media`, { media_id: mediaId, caption: caption.value }), 'Added to this chapter.'));
+    await quiet(run(() => data.attachMediaToChapter(m.id, mediaId, caption.value), 'Added to this chapter.'));
     refresh();
   };
   const mediaSec = el('section', { class: 'panel' }, el('h2', { text: 'Photos, videos & voice recordings' }),
@@ -166,7 +166,7 @@ async function chapterEditor(body, idParam) {
     chapter.media.length ? el('div', { class: 'media-grid', style: 'margin-top:16px' }, chapter.media.map((x) => mediaTile(x, [
       x.caption ? el('div', { text: x.caption }) : null,
       el('button', { type: 'button', class: 'btn small danger', text: 'Remove', onclick: async () => {
-        await quiet(run(() => api('DELETE', `/api/admin/milestones/${m.id}/media/${x.id}`), 'Removed from this chapter.'));
+        await quiet(run(() => data.detachMediaFromChapter(m.id, x.id), 'Removed from this chapter.'));
         refresh();
       } })]))) : el('p', { class: 'muted', text: 'Nothing added yet.' }),
   );
@@ -177,13 +177,13 @@ async function chapterEditor(body, idParam) {
   const momentsSec = el('section', { class: 'panel' }, el('h2', { text: 'Moments & special messages' }),
     el('form', { onsubmit: async (e) => {
       e.preventDefault();
-      await quiet(run(() => api('POST', `/api/admin/milestones/${m.id}/moments`, { kind: kind.value, text: mtext.value }), 'Added.'));
+      await quiet(run(() => data.addMoment(m.id, kind.value, mtext.value), 'Added.'));
       refresh();
     } }, field('Type', kind), field('Text', mtext), el('button', { class: 'btn', type: 'submit', text: 'Add' })),
     el('div', { class: 'notes', style: 'margin-top:14px' }, chapter.moments.map((x) => el('div', { class: `note ${x.kind}` }, x.text,
       el('span', { class: 'by' }, x.kind === 'message' ? 'Special message · ' : 'Moment · ',
         el('button', { type: 'button', class: 'link', text: 'Remove', onclick: async () => {
-          await quiet(run(() => api('DELETE', `/api/admin/moments/${x.id}`), 'Removed.'));
+          await quiet(run(() => data.deleteMoment(x.id), 'Removed.'));
           refresh();
         } }))))),
   );
@@ -196,7 +196,7 @@ async function chapterEditor(body, idParam) {
     memories.length ? el('form', { class: 'row', onsubmit: async (e) => {
       e.preventDefault();
       if (!pick.value) return;
-      await quiet(run(() => api('POST', `/api/admin/milestones/${m.id}/memories`, { memory_id: Number(pick.value) }), 'Memory attached.'));
+      await quiet(run(() => data.attachMemoryToChapter(m.id, Number(pick.value)), 'Memory attached.'));
       refresh();
     } }, el('div', { style: 'flex:1;min-width:220px' }, pick), el('button', { class: 'btn', type: 'submit', text: 'Attach' }))
       : el('p', { class: 'muted' }, 'No memories saved yet. ', el('a', { href: '#/admin/memory/new', text: 'Add one' })),
@@ -206,7 +206,7 @@ async function chapterEditor(body, idParam) {
       el('div', { class: 'acts' },
         el('a', { class: 'btn small ghost', href: `#/admin/memory/${x.id}`, text: 'Edit' }),
         el('button', { type: 'button', class: 'btn small danger', text: 'Detach', onclick: async () => {
-          await quiet(run(() => api('DELETE', `/api/admin/milestones/${m.id}/memories/${x.id}`), 'Detached.'));
+          await quiet(run(() => data.detachMemoryFromChapter(m.id, x.id), 'Detached.'));
           refresh();
         } }))))),
   );
@@ -218,9 +218,7 @@ async function chapterEditor(body, idParam) {
 // Media helpers
 // ---------------------------------------------------------------------------
 async function uploadFile(file) {
-  const fd = new FormData();
-  fd.append('file', file);
-  const r = await api('POST', '/api/admin/media', fd);
+  const r = await data.uploadMedia(file);
   if (r.duplicate) toast('This file was already in the library, so it was reused.');
   return r.media;
 }
@@ -292,7 +290,7 @@ function mediaTile(x, extra = []) {
 }
 
 async function mediaTab(body) {
-  const items = await api('GET', '/api/admin/media');
+  const items = await data.listMedia();
   body.replaceChildren(el('section', { class: 'panel' },
     el('h2', { text: 'Photos & media' }),
     el('p', { class: 'muted', text: 'Files are private: only the two of you can open them, and she only sees what is in her published chapters and dates. Uploading the same file twice keeps a single copy.' }),
@@ -301,7 +299,7 @@ async function mediaTab(body) {
       el('div', { class: 'muted', text: x.uses ? `Used ${x.uses}×` : 'Not used yet' }),
       el('button', { type: 'button', class: 'btn small danger', text: 'Delete', onclick: async () => {
         if (!ask(`Delete “${x.name}” for good?${x.uses ? ` It is used in ${x.uses} place(s) and will disappear from them.` : ''}`)) return;
-        await quiet(run(() => api('DELETE', `/api/admin/media/${x.id}`), 'Deleted.'));
+        await quiet(run(() => data.deleteMedia(x.id), 'Deleted.'));
         mediaTab(body);
       } })]))) : el('p', { class: 'muted', text: 'Nothing uploaded yet.' }),
   ));
@@ -311,7 +309,7 @@ async function mediaTab(body) {
 // Our Little Memories
 // ---------------------------------------------------------------------------
 async function memoriesTab(body) {
-  const list = await api('GET', '/api/memories');
+  const list = await data.listMemories(false);
   body.replaceChildren(el('section', { class: 'panel' },
     el('div', { class: 'row', style: 'margin-bottom:12px' }, el('h2', { text: 'Our Little Memories', style: 'margin:0' }), el('span', { class: 'spacer' }),
       el('a', { class: 'btn small', href: '#/admin/memory/new', text: 'New date or invitation' })),
@@ -328,7 +326,7 @@ async function memoriesTab(body) {
 async function memoryEditor(body, idParam) {
   const isNew = idParam === 'new';
   const x = isNew ? { title: '', scheduled_at: null, status: 'planned', invitation_letter: '', her_reply: '', activities: '', after_letter: '', reflection: '', media: [] }
-    : await api('GET', `/api/memories/${Number(idParam)}`);
+    : await data.getMemory(Number(idParam), false);
   const title = el('input', { type: 'text', value: x.title, required: true, maxlength: 160, placeholder: 'e.g. Picnic at the botanical garden' });
   const when = el('input', { type: 'datetime-local', value: toLocalInput(x.scheduled_at) });
   const status = el('select', {}, ['planned', 'confirmed', 'completed'].map((s) => el('option', { value: s, text: STATUS_LABEL[s] })));
@@ -345,9 +343,9 @@ async function memoryEditor(body, idParam) {
     const payload = { title: title.value, scheduled_at: fromLocalInput(when.value), status: status.value, invitation_letter: inv.value,
       her_reply: reply.value, activities: acts.value, after_letter: after.value, reflection: refl.value };
     if (isNew) {
-      const r = await quiet(run(() => api('POST', '/api/admin/memories', payload), 'Memory saved.'));
-      if (r) location.hash = `#/admin/memory/${r.id}`;
-    } else await quiet(run(() => api('PUT', `/api/admin/memories/${x.id}`, payload), 'Saved.'));
+      const newId = await quiet(run(() => data.saveMemory(null, payload), 'Memory saved.'));
+      if (newId) location.hash = `#/admin/memory/${newId}`;
+    } else await quiet(run(() => data.saveMemory(x.id, payload), 'Saved.'));
   } },
   el('p', {}, el('a', { href: '#/admin/memories', text: '← All memories' })),
   el('h2', { text: isNew ? 'New date or invitation' : 'Edit memory' }),
@@ -361,17 +359,17 @@ async function memoryEditor(body, idParam) {
   el('div', { class: 'row' }, el('button', { class: 'btn', type: 'submit', text: isNew ? 'Save memory' : 'Save changes' }),
     !isNew ? el('button', { type: 'button', class: 'btn danger', text: 'Delete memory', onclick: async () => {
       if (!ask(`Delete “${x.title}”? Its photos stay in the media library.`)) return;
-      await quiet(run(() => api('DELETE', `/api/admin/memories/${x.id}`), 'Memory deleted.'));
+      await quiet(run(() => data.deleteMemory(x.id), 'Memory deleted.'));
       location.hash = '#/admin/memories';
     } }) : null),
   );
   body.replaceChildren(form);
   if (isNew) return;
 
-  const [library, journey] = await Promise.all([api('GET', '/api/admin/media'), api('GET', '/api/journey')]);
+  const [library, journey] = await Promise.all([data.listMedia(), data.journey(false)]);
   const refresh = () => memoryEditor(body, idParam);
   const attach = async (mediaId) => {
-    await quiet(run(() => api('POST', `/api/admin/memories/${x.id}/media`, { media_id: mediaId }), 'Added.'));
+    await quiet(run(() => data.attachMediaToMemory(x.id, mediaId), 'Added.'));
     refresh();
   };
   const chapterPick = el('select', {}, el('option', { value: '', text: 'Choose a chapter…' }),
@@ -382,14 +380,14 @@ async function memoryEditor(body, idParam) {
       libraryPicker(library.filter((l) => !x.media.some((mm) => mm.id === l.id)), attach),
       x.media.length ? el('div', { class: 'media-grid', style: 'margin-top:14px' }, x.media.map((mm) => mediaTile(mm, [
         el('button', { type: 'button', class: 'btn small danger', text: 'Remove', onclick: async () => {
-          await quiet(run(() => api('DELETE', `/api/admin/memories/${x.id}/media/${mm.id}`), 'Removed.'));
+          await quiet(run(() => data.detachMediaFromMemory(x.id, mm.id), 'Removed.'));
           refresh();
         } })]))) : el('p', { class: 'muted', text: 'Nothing added yet.' })),
     el('section', { class: 'panel' }, el('h2', { text: 'Add to a chapter' }),
       journey.milestones.length ? el('form', { class: 'row', onsubmit: async (e) => {
         e.preventDefault();
         if (!chapterPick.value) return;
-        await quiet(run(() => api('POST', `/api/admin/milestones/${chapterPick.value}/memories`, { memory_id: x.id }), 'Added to the chapter.'));
+        await quiet(run(() => data.attachMemoryToChapter(Number(chapterPick.value), x.id), 'Added to the chapter.'));
       } }, el('div', { style: 'flex:1;min-width:200px' }, chapterPick), el('button', { class: 'btn', type: 'submit', text: 'Attach' }))
         : el('p', { class: 'muted', text: 'Create a chapter first.' })),
   ));
@@ -399,45 +397,52 @@ async function memoryEditor(body, idParam) {
 // Settings & accounts
 // ---------------------------------------------------------------------------
 async function settingsTab(body) {
-  const [settings, users] = await Promise.all([api('GET', '/api/settings'), api('GET', '/api/admin/users')]);
-  const partner = users.find((u) => u.role === 'partner');
+  const [start, people] = await Promise.all([data.getStartDate(), data.listProfiles()]);
+  const me = people.find((u) => u.role === 'admin');
+  const partner = people.find((u) => u.role === 'partner');
 
-  const startIn = el('input', { type: 'date', value: settings.relationship_start || '', required: true });
+  const startIn = el('input', { type: 'date', value: start || '', required: true });
   const dateForm = el('form', { class: 'panel', onsubmit: async (e) => {
     e.preventDefault();
-    await quiet(run(() => api('PUT', '/api/admin/settings', { relationship_start: startIn.value }), 'Our date is saved.'));
+    await quiet(run(() => data.setStartDate(startIn.value), 'Our date is saved.'));
   } }, el('h2', { text: 'Our official date' }), field('The day our relationship officially began', startIn),
   el('button', { class: 'btn', type: 'submit', text: 'Save date' }));
 
+  const nameForm = (person, label) => {
+    const n = el('input', { type: 'text', value: person.display_name, required: true, maxlength: 60 });
+    return el('form', { class: 'row', style: 'margin-bottom:10px', onsubmit: async (e) => {
+      e.preventDefault();
+      await quiet(run(() => data.renameProfile(person.id, n.value), 'Name saved.'));
+    } }, el('div', { style: 'flex:1;min-width:180px' }, field(label, n)), el('button', { class: 'btn small ghost', type: 'submit', text: 'Save name' }));
+  };
+
   let herBox;
   if (!partner) {
-    const n = el('input', { type: 'text', required: true, maxlength: 60 });
-    const u = el('input', { type: 'text', required: true, maxlength: 40, autocomplete: 'off' });
-    const p = el('input', { type: 'password', required: true, minlength: 8, autocomplete: 'new-password' });
-    herBox = el('form', { class: 'panel', onsubmit: async (e) => {
-      e.preventDefault();
-      await quiet(run(() => api('POST', '/api/admin/partner', { display_name: n.value, username: u.value, password: p.value }), 'Her account is ready.'));
-      settingsTab(body);
-    } }, el('h2', { text: 'Her account' }), el('p', { class: 'muted', text: 'She can read every published chapter, open letters and memories, and add her reflections and replies. She cannot change anything else.' }),
-    field('Her name', n), field('Her username', u), field('A first password for her (8+ characters)', p),
-    el('button', { class: 'btn', type: 'submit', text: 'Create her account' }));
+    herBox = el('section', { class: 'panel' }, el('h2', { text: 'Her account' }),
+      el('p', { text: 'Her account is created in Supabase, so her password never passes through this site:' }),
+      el('ol', {},
+        el('li', { text: 'Open your Supabase project → Authentication → Users.' }),
+        el('li', { text: 'Click “Add user” → “Send invitation” (or “Create new user”) and enter her email.' }),
+        el('li', { text: 'Reload this page: she appears here automatically as your partner.' })),
+      el('p', { class: 'muted', text: 'She can read published chapters, open letters and memories, and add her reflections and replies. She cannot change anything else.' }));
   } else {
-    const p = el('input', { type: 'password', required: true, minlength: 8, autocomplete: 'new-password' });
-    herBox = el('form', { class: 'panel', onsubmit: async (e) => {
-      e.preventDefault();
-      await quiet(run(() => api('PUT', '/api/admin/partner/password', { password: p.value }), 'Her password was reset.'));
-      p.value = '';
-    } }, el('h2', { text: 'Her account' }), el('p', {}, `${partner.display_name} signs in as `, el('b', { text: partner.username }), '.'),
-    field('Set a new password for her', p), el('button', { class: 'btn ghost', type: 'submit', text: 'Reset her password' }));
+    herBox = el('section', { class: 'panel' }, el('h2', { text: 'Her account' }),
+      nameForm(partner, 'Her name'),
+      el('p', {}, 'She signs in with ', el('b', { text: partner.email || '' }), '.'),
+      el('button', { type: 'button', class: 'btn ghost', text: 'Email her a password reset link', onclick: async () => {
+        if (!ask(`Send a password reset email to ${partner.email}?`)) return;
+        await quiet(run(() => data.sendPasswordReset(partner.email), 'Reset email sent.'));
+      } }));
   }
 
   const cur = el('input', { type: 'password', required: true, autocomplete: 'current-password' });
   const nxt = el('input', { type: 'password', required: true, minlength: 8, autocomplete: 'new-password' });
   const mine = el('form', { class: 'panel', onsubmit: async (e) => {
     e.preventDefault();
-    await quiet(run(() => api('POST', '/api/account/password', { current: cur.value, next: nxt.value }), 'Your password was changed.'));
+    await quiet(run(() => data.changeMyPassword(me.email, cur.value, nxt.value), 'Your password was changed.'));
     cur.value = ''; nxt.value = '';
-  } }, el('h2', { text: 'My password' }), field('Current password', cur), field('New password', nxt), el('button', { class: 'btn ghost', type: 'submit', text: 'Change my password' }));
+  } }, el('h2', { text: 'My account' }), me ? nameForm(me, 'My name') : null,
+  field('Current password', cur), field('New password (8+ characters)', nxt), el('button', { class: 'btn ghost', type: 'submit', text: 'Change my password' }));
 
   body.replaceChildren(el('div', { class: 'split' }, el('div', {}, dateForm, mine), herBox));
 }

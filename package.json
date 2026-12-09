@@ -2,18 +2,16 @@
   "name": "the-art-of-us",
   "version": "0.1.0",
   "private": true,
-  "description": "The Art of Us: a private website for two, with Our Love Journey timeline.",
+  "description": "The Art of Us: a private website for two (GitHub Pages + Supabase).",
   "type": "module",
-  "main": "server.js",
   "engines": {
     "node": ">=22.13"
   },
   "scripts": {
-    "start": "node server.js",
+    "start": "node scripts/serve.js",
     "test": "node --test tests/"
   },
-  "dependencies": {
-    "express": "^5.3.0",
-    "multer": "^2.5.0"
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.6.3"
   }
 }

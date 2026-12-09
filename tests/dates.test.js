@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {
   addMonths, isLeapYear, daysInMonth, durationBetween, monthsCompleted, monthlyChapters, ordinalWord,
   monthlyTitle, suggestedStatus, isValidDate, addDays, daysBetween,
-} from '../src/dates.js';
+} from '../public/js/dates.js';
 
 test('leap years follow the Gregorian rules', () => {
   assert.equal(isLeapYear(2024), true);

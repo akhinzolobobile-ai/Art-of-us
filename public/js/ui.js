@@ -25,21 +25,6 @@ export function heartBadge(n, cls = 'heart-badge') {
   return el('div', { class: cls, 'aria-label': `Chapter ${n}` }, icon('heart'), el('span', { text: String(n) }));
 }
 
-export class ApiError extends Error {
-  constructor(status, message) { super(message); this.status = status; }
-}
-
-export async function api(method, url, body) {
-  const opts = { method, headers: { 'X-Requested-With': 'art-of-us' }, credentials: 'same-origin' };
-  if (body instanceof FormData) opts.body = body;
-  else if (body !== undefined) { opts.headers['Content-Type'] = 'application/json'; opts.body = JSON.stringify(body); }
-  const res = await fetch(url, opts);
-  let data = null;
-  try { data = await res.json(); } catch { /* empty body */ }
-  if (!res.ok) throw new ApiError(res.status, data?.error || 'Something went wrong.');
-  return data;
-}
-
 let toastTimer;
 export function toast(message, isError = false) {
   const t = document.getElementById('toast');
