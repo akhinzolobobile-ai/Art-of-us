@@ -111,7 +111,7 @@ h1 { font-size: clamp(2rem, 5vw, 3rem); }
 
 label.field { display: block; margin-bottom: 14px; font-weight: 600; color: var(--wine); font-size: .95rem; }
 label.field > span { display: block; margin-bottom: 6px; }
-input[type=text], input[type=password], input[type=date], input[type=datetime-local], input[type=number], select, textarea {
+input[type=text], input[type=email], input[type=password], input[type=date], input[type=datetime-local], input[type=number], select, textarea {
   width: 100%; padding: 11px 14px; border-radius: 16px; border: 1.5px solid var(--light); background: #fff; font-weight: 400;
 }
 textarea { min-height: 110px; resize: vertical; line-height: 1.5; }
