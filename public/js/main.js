@@ -1,6 +1,6 @@
 import { el, icon, toast, field } from './ui.js';
 import { isConfigured } from './config.js';
-import { supabase, currentUser, signIn, signOut as doSignOut, setNewPassword, arrivedVia, arrivedWithToken, linkError } from './data.js';
+import { supabase, currentUser, signIn, signOut as doSignOut, setNewPassword, changeMyPassword, arrivedVia, arrivedWithToken, linkError } from './data.js';
 import { renderJourney, openChapter, closeChapter } from './journey.js';
 import { renderMemories, renderMemory } from './memories.js';
 import { renderAdmin } from './admin.js';
@@ -48,7 +48,7 @@ function drawChrome(path) {
   nav.replaceChildren(...[
     link('#/journey', 'Our Love Journey'),
     link('#/memories', 'Our Little Memories'),
-    isAdminView() ? link('#/admin', 'Admin') : null,
+    isAdminView() ? link('#/admin', 'Admin') : link('#/account', 'My password'),
     el('button', { type: 'button', text: 'Sign out', onclick: signOut }),
   ].filter(Boolean));
 }
@@ -96,6 +96,7 @@ export async function route() {
       currentView = 'admin';
       return await renderAdmin(app, parts.slice(1));
     }
+    if (parts[0] === 'account') { currentView = 'account'; return renderAccount(); }
     if (parts[0] !== 'journey') { location.hash = '#/journey'; return; }
     if (currentView !== 'journey' || !app.querySelector('.timeline-page')) await renderJourney(app);
     currentView = 'journey';
@@ -106,6 +107,34 @@ export async function route() {
     app.replaceChildren(el('div', { class: 'panel empty' }, el('h2', { text: 'This page could not be opened' }), el('p', { class: 'muted', text: e.message }),
       el('a', { class: 'btn', href: '#/journey', text: 'Back to our journey' })));
   }
+}
+
+// --- her own password (the administrator changes theirs under Admin → Settings) ---
+function renderAccount() {
+  const cur = el('input', { type: 'password', required: true, autocomplete: 'current-password' });
+  const nxt = el('input', { type: 'password', required: true, minlength: 8, autocomplete: 'new-password' });
+  const again = el('input', { type: 'password', required: true, minlength: 8, autocomplete: 'new-password' });
+  const err = el('p', { class: 'error' });
+  const btn = el('button', { class: 'btn', type: 'submit', text: 'Save my new password' });
+  app.replaceChildren(el('div', { class: 'auth' },
+    icon('heart', 'auth-heart'),
+    el('h1', { text: 'My password' }),
+    el('p', { class: 'quote', text: 'Make it yours.' }),
+    el('form', { class: 'panel', onsubmit: async (e) => {
+      e.preventDefault();
+      err.textContent = '';
+      if (nxt.value !== again.value) { err.textContent = 'The two new passwords are not the same.'; return; }
+      btn.disabled = true;
+      try {
+        await changeMyPassword(state.user.email, cur.value, nxt.value);
+        cur.value = nxt.value = again.value = '';
+        toast('Your new password is saved.');
+        location.hash = '#/journey';
+      } catch (ex) { err.textContent = ex.message; } finally { btn.disabled = false; }
+    } },
+    field('Current password', cur), field('New password (8+ characters)', nxt), field('New password again', again),
+    err, btn),
+  ));
 }
 
 /** Force the journey to be drawn again next time (after changes). */
