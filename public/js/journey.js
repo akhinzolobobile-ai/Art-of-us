@@ -232,11 +232,15 @@ export function parchment(text, { unfold = false } = {}) {
 }
 
 function letterSection(text, animate) {
-  const wrap = el('section', {}, el('h2', {}, icon('heart'), 'A letter for you'));
-  if (!animate || reducedMotion()) { wrap.append(parchment(text)); return wrap; }
-  const env = el('button', { type: 'button', class: 'envelope', 'aria-label': 'Open the letter' },
+  return el('section', {}, el('h2', {}, icon('heart'), 'A letter for you'), envelopeLetter(text, { animate }));
+}
+
+/** A sealed envelope that opens into the parchment letter when tapped. */
+export function envelopeLetter(text, { animate = true, hintText = 'Tap the envelope to open your letter', label = 'Open the letter' } = {}) {
+  if (!animate || reducedMotion()) return parchment(text);
+  const env = el('button', { type: 'button', class: 'envelope', 'aria-label': label },
     el('div', { class: 'body' }), el('div', { class: 'peek' }), el('div', { class: 'pocket' }), el('div', { class: 'flap' }), icon('heart', 'seal'));
-  const hint = el('p', { class: 'envelope-hint', text: 'Tap the envelope to open your letter' });
+  const hint = el('p', { class: 'envelope-hint', text: hintText });
   const stage = el('div', { class: 'envelope-stage' }, env, hint);
   env.addEventListener('click', () => {
     if (env.classList.contains('open')) return;
@@ -248,8 +252,7 @@ function letterSection(text, animate) {
       p.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }, 1500);
   });
-  wrap.append(stage);
-  return wrap;
+  return stage;
 }
 
 function gallery(photos) {
@@ -285,7 +288,8 @@ export function memoryCard(x) {
     el('div', { class: 'row' },
       el('span', { class: `pill ${x.status}`, text: STATUS_LABEL[x.status] }),
       x.scheduled_at ? el('span', { class: 'muted', text: niceDateTime(x.scheduled_at) }) : null),
-    block('The invitation', x.invitation_letter, true),
+    x.invitation_letter ? el('div', { class: 'block' }, el('h4', { text: 'The invitation' }),
+      envelopeLetter(x.invitation_letter, { hintText: 'Tap to open your invitation', label: 'Open the invitation' })) : null,
     block('Her reply', x.her_reply),
     block('What we chose to do', x.activities),
     block('After our date', x.after_letter, true),
